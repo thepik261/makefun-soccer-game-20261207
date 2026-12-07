@@ -1,6 +1,7 @@
 // input.js — keyboard and mouse, kept in one place so the game loop only
-// ever reads this one object. Space passes, Shift shoots, X sprints,
-// clicking a teammate switches control to them.
+// ever reads this one object. Space passes, holding Shift charges a shot
+// and releasing it shoots, X sprints, clicking a teammate switches control
+// to them.
 
 export function makeInput() {
   return {
@@ -10,7 +11,8 @@ export function makeInput() {
     right: false,
     sprint: false,
     passPressed: false,   // edge-triggered: true for one frame
-    shootPressed: false,  // edge-triggered: true for one frame
+    shootHeld: false,     // Shift is down: the shot is charging
+    shootReleased: false, // edge-triggered: Shift was just released
     clickX: null,         // a mouse click waiting to be handled
     clickY: null,
     anyKey: false,
@@ -31,7 +33,8 @@ export function attachInput(input, canvas) {
       input.passPressed = true;
       e.preventDefault();
     } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-      input.shootPressed = true;
+      // Hold to charge the shot; the release is what shoots.
+      if (!e.repeat) input.shootHeld = true;
       e.preventDefault();
     } else if (e.code === 'KeyR') {
       input.anyKey = true;
@@ -44,6 +47,11 @@ export function attachInput(input, canvas) {
     }
   });
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      if (input.shootHeld) input.shootReleased = true;
+      input.shootHeld = false;
+      return;
+    }
     if (KEYMAP[e.code]) input[KEYMAP[e.code]] = false;
   });
   canvas.addEventListener('mousedown', (e) => {

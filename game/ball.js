@@ -44,13 +44,13 @@ export function kickBall(ball, tx, ty, speed, lift) {
 
 export function updateBall(ball, dt) {
   ball.trail.push({ x: ball.x, y: ball.y });
-  if (ball.trail.length > 14) ball.trail.shift();
+  if (ball.trail.length > 18) ball.trail.shift();
 
   if (ball.owner) {
     // Dribbling: the ball sits a step ahead of its owner.
     const o = ball.owner;
-    ball.x = o.x + Math.cos(o.facing) * 16;
-    ball.y = o.y + Math.sin(o.facing) * 16;
+    ball.x = o.x + Math.cos(o.facing) * 20;
+    ball.y = o.y + Math.sin(o.facing) * 20;
     ball.z = 0;
     ball.vx = 0;
     ball.vy = 0;
@@ -121,7 +121,7 @@ export function drawBall(ctx, ball) {
       const a = (i / ball.trail.length) * 0.35;
       ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(t.x, t.y - ball.z * 0.4, 7 * (0.4 + 0.6 * (i / ball.trail.length)), 0, Math.PI * 2);
+      ctx.arc(t.x, t.y - ball.z * 0.4, 9 * (0.4 + 0.6 * (i / ball.trail.length)), 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -130,15 +130,16 @@ export function drawBall(ctx, ball) {
   const shrink = 1 - Math.min(ball.z / 220, 0.55);
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.ellipse(ball.x, ball.y + 4, 10 * shrink, 4.5 * shrink, 0, 0, Math.PI * 2);
+  ctx.ellipse(ball.x, ball.y + 5, 12 * shrink, 5 * shrink, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // The ball itself, lifted by its height.
+  // The ball itself, lifted by its height — and a little bigger, so it
+  // reads at speed and at a glance.
   const bx = ball.x;
   const by = ball.y - ball.z;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(bx, by, 9, 0, Math.PI * 2);
+  ctx.arc(bx, by, 11, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#222222';
   ctx.lineWidth = 1.5;
@@ -146,11 +147,11 @@ export function drawBall(ctx, ball) {
   // Classic pentagon patches, so it reads as a football at any speed.
   ctx.fillStyle = '#222222';
   ctx.beginPath();
-  ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
+  ctx.arc(bx, by, 4, 0, Math.PI * 2);
   ctx.fill();
   for (const a of [0.3, 2.1, 3.9]) {
     ctx.beginPath();
-    ctx.arc(bx + Math.cos(a) * 6.4, by + Math.sin(a) * 6.4, 1.8, 0, Math.PI * 2);
+    ctx.arc(bx + Math.cos(a) * 7.8, by + Math.sin(a) * 7.8, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
 }

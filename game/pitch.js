@@ -91,7 +91,8 @@ export function drawSkyAndStands(ctx, crowd, time, celebrating) {
   ctx.fillRect(1198, 120, 66, 480);
 
   // The crowd itself. On a goal the dots bounce and wave.
-  for (const d of crowd) {
+  for (let i = 0; i < crowd.length; i++) {
+    const d = crowd[i];
     const jump = celebrating ? Math.abs(Math.sin(time * 0.012 + d.phase)) * 10 : 0;
     ctx.fillStyle = d.color;
     ctx.beginPath();
@@ -100,6 +101,17 @@ export function drawSkyAndStands(ctx, crowd, time, celebrating) {
     if (celebrating) {
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillRect(d.x - 0.8, d.y - jump - d.r - 7, 1.6, 7);
+      // A few fans wave little flags when their side scores.
+      if (i % 53 === 0) {
+        const wave = Math.sin(time * 0.02 + d.phase) * 5;
+        ctx.fillStyle = i % 2 === 0 ? '#ff7a1a' : '#0fa3a3';
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y - jump - d.r - 7);
+        ctx.lineTo(d.x + 12 + wave, d.y - jump - d.r - 11);
+        ctx.lineTo(d.x, d.y - jump - d.r - 15);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
   }
 
@@ -172,6 +184,27 @@ export function drawPitch(ctx) {
     ctx.beginPath();
     ctx.arc(cx, cy, 14, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  // Corner flags: little pennants on the four corners.
+  for (const [cx, cy, col] of [
+    [left, top, '#ff7a1a'], [right, top, '#0fa3a3'],
+    [left, bottom, '#0fa3a3'], [right, bottom, '#ff7a1a'],
+  ]) {
+    const up = cy === top ? -1 : 1;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx, cy + up * 22);
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + up * 22);
+    ctx.lineTo(cx + (cx === left ? 14 : -14), cy + up * 17);
+    ctx.lineTo(cx, cy + up * 12);
+    ctx.closePath();
+    ctx.fill();
   }
 
   drawGoal(ctx, left, goalTop, goalBottom, -goalDepth, '#ff8c1a');

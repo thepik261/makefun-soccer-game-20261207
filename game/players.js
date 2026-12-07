@@ -44,6 +44,8 @@ export function makeTeam(side, isHome) {
       sprinting: false,
       tackleCooldown: 0,
       pressTarget: null,
+      diving: 0,      // seconds left of a goalkeeper dive, 0 when not diving
+      makingRun: false, // off-the-ball run toward the opponent goal
     };
   });
 }
@@ -105,8 +107,10 @@ export function updateTeammateAI(p, ball, hasBall, dt) {
   const shift = (ball.x - PITCH.centerX) * 0.22;
   let tx = p.homeX + shift;
   let ty = p.homeY + (ball.y - PITCH.centerY) * 0.18;
+  // A forward run: drift toward the opponent goal and away from the
+  // carrier, so a through pass has a runner to find.
+  p.makingRun = hasBall && (p.role === 'FW' || p.role === 'MF');
   if (hasBall) {
-    // Make a run: drift toward the opponent goal and away from the carrier.
     const dir = TEAMS[p.team].attackDir;
     tx = p.homeX + shift + dir * 60;
     ty = p.homeY + (ball.y - PITCH.centerY) * 0.3;
@@ -126,6 +130,7 @@ export function updateTeammateAI(p, ball, hasBall, dt) {
 // carrier, the rest hold shape; the goalkeeper shuffles along his line
 // tracking the ball, and distributes when he has it.
 export function updateOpponentAI(p, ball, players, dt) {
+  p.diving = Math.max(0, (p.diving || 0) - dt);
   if (p.role === 'GK') {
     if (ball.owner === p) {
       // Goal kick: distribute to a teammate up the pitch.
@@ -138,10 +143,13 @@ export function updateOpponentAI(p, ball, players, dt) {
       return;
     }
     const goalX = p.team === 'home' ? PITCH.left + 16 : PITCH.right - 16;
-    // Dive: a fast loose ball heading for our goal — rush to cut it off.
+    // Dive: a fast loose ball heading for our goal — rush to cut it off,
+    // stretched full length toward the ball.
     const threatens = p.team === 'home' ? ball.vx < -350 : ball.vx > 350;
     if (!ball.owner && threatens && Math.abs(ball.x - goalX) < 460) {
-      moveToward(p, goalX, ball.y, p.speed * 1.35, dt, false);
+      p.diving = Math.max(p.diving, 0.55);
+      p.facing = ball.y > p.y ? Math.PI / 2 : -Math.PI / 2;
+      moveToward(p, goalX, ball.y, p.speed * 1.5, dt, false);
       return;
     }
     const ty = PITCH.centerY + (ball.y - PITCH.centerY) * 0.42;
@@ -205,7 +213,7 @@ export function tryTackles(players, ball, dt) {
     p.tackleCooldown = Math.max(0, p.tackleCooldown - dt);
     if (p.tackleCooldown > 0) continue;
     const d = Math.hypot(p.x - ball.x, p.y - ball.y);
-    if (d < 24) {
+    if (d < 30) {
       p.tackleCooldown = 1.4;
       ball.owner = p;
       ball.lastTouch = p;
@@ -220,7 +228,7 @@ export function tryPickup(players, ball) {
   if (ball.owner) return null;
   if (Math.hypot(ball.vx, ball.vy) > 420) return null;
   let best = null;
-  let bestD = 26;
+  let bestD = 32;
   for (const p of players) {
     const d = Math.hypot(p.x - ball.x, p.y - ball.y);
     if (d < bestD) { bestD = d; best = p; }
@@ -234,57 +242,80 @@ export function tryPickup(players, ball) {
 
 export function drawPlayer(ctx, p, isControlled, time) {
   const team = TEAMS[p.team];
-  // Ring under the controlled player, plus a stamina arc when tired.
+  // Ring under the controlled player, plus a stamina arc when sprinting.
   if (isControlled) {
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 26, 0, Math.PI * 2);
     ctx.stroke();
-    // Sprint marker.
+    // Sprint marker: the stamina arc around the ring.
     if (p.sprinting) {
       ctx.strokeStyle = '#ffe14d';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 23.5, -Math.PI / 2, -Math.PI / 2 + (p.stamina / 100) * Math.PI * 2);
+      ctx.arc(p.x, p.y, 30, -Math.PI / 2, -Math.PI / 2 + (p.stamina / 100) * Math.PI * 2);
       ctx.stroke();
     }
+  }
+
+  // A teammate making a forward run shows a chevron above them, so a
+  // through pass has a visible target before it is played.
+  if (p.makingRun) {
+    const dir = TEAMS[p.team].attackDir;
+    ctx.fillStyle = 'rgba(255, 225, 77, 0.95)';
+    ctx.beginPath();
+    ctx.moveTo(p.x + dir * 14, p.y - 30);
+    ctx.lineTo(p.x + dir * 4, p.y - 24);
+    ctx.lineTo(p.x + dir * 4, p.y - 36);
+    ctx.closePath();
+    ctx.fill();
   }
 
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 12, 11, 4.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 15, 14, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Body: a kit-coloured disc with a darker band, number on top.
+  // Body: a kit-coloured disc with a darker band, number on top. A diving
+  // goalkeeper stretches out full length toward the ball.
+  const diving = p.diving > 0;
+  ctx.save();
+  if (diving) {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.facing);
+    ctx.scale(1.5, 0.8);
+    ctx.translate(-p.x, -p.y);
+  }
   ctx.fillStyle = team.color;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+  ctx.arc(p.x, p.y, 17, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = team.dark;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillRect(p.x - 13, p.y - 2, 26, 5);
+  ctx.fillRect(p.x - 17, p.y - 2, 34, 6);
+  ctx.restore();
 
   // Head.
   ctx.fillStyle = '#f2c89b';
   ctx.beginPath();
-  ctx.arc(p.x, p.y - 4, 6.5, 0, Math.PI * 2);
+  ctx.arc(p.x, p.y - 5, 8, 0, Math.PI * 2);
   ctx.fill();
 
   // Direction tick: which way the player faces.
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(p.x, p.y);
-  ctx.lineTo(p.x + Math.cos(p.facing) * 18, p.y + Math.sin(p.facing) * 18);
+  ctx.lineTo(p.x + Math.cos(p.facing) * 24, p.y + Math.sin(p.facing) * 24);
   ctx.stroke();
 
   // Shirt number.
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 11px "Trebuchet MS", Verdana, sans-serif';
+  ctx.font = 'bold 13px "Trebuchet MS", Verdana, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(p.number), p.x, p.y + 1);
@@ -293,13 +324,13 @@ export function drawPlayer(ctx, p, isControlled, time) {
   if (isControlled) {
     ctx.fillStyle = 'rgba(12,8,28,0.85)';
     const label = `${p.name}  ·  ${p.role}`;
-    ctx.font = 'bold 12px "Trebuchet MS", Verdana, sans-serif';
-    const w = ctx.measureText(label).width + 12;
+    ctx.font = 'bold 13px "Trebuchet MS", Verdana, sans-serif';
+    const w = ctx.measureText(label).width + 14;
     ctx.beginPath();
-    ctx.roundRect(p.x - w / 2, p.y - 44, w, 18, 9);
+    ctx.roundRect(p.x - w / 2, p.y - 54, w, 20, 10);
     ctx.fill();
     ctx.fillStyle = '#ffe14d';
-    ctx.fillText(label, p.x, p.y - 35);
+    ctx.fillText(label, p.x, p.y - 44);
   }
   void time;
 }
